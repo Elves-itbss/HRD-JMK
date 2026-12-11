@@ -1,5 +1,5 @@
 <div class="grid gap-5 md:grid-cols-2"><section class="panel">
-<h2 class="text-xl font-semibold">{{ $me->name }}</h2><p class="my-2">{{ $me->department }} · {{ $me->position }}</p>
+<h2 class="text-xl font-semibold">{{ $me->name }}</h2><p class="my-2">{{ $me->division?->name }} · {{ $me->position }}</p>
 <p>{{ $me->contract }} · Expiry {{ $me->expires??'—' }}</p>
 <form class="mt-5 grid gap-3" method="post" action="/profile">@csrf
 @foreach(['phone'=>'Phone','address'=>'Home address','emergency'=>'Emergency contact'] as $field=>$label)

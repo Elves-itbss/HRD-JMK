@@ -3,13 +3,24 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Employee extends Model
 {
-    protected $fillable = ['name', 'department', 'position', 'salary', 'active', 'manager_id', 'contract', 'expires', 'joined', 'exited', 'shift_start', 'shift_end', 'allowance'];
+    protected $fillable = ['name', 'division_id', 'position', 'salary', 'active', 'manager_id', 'contract', 'expires', 'joined', 'exited', 'shift_start', 'shift_end', 'allowance'];
 
     protected $casts = ['contact' => 'encrypted:array'];
+
+    public function division(): BelongsTo
+    {
+        return $this->belongsTo(Division::class);
+    }
+
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'account_id');
+    }
 
     public function attendances(): HasMany
     {

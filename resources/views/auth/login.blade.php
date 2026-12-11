@@ -118,13 +118,6 @@
             </button>
         </form>
 
-        @if (Route::has('register'))
-            <p class="mt-6 border-t border-zinc-100 pt-5 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                Don't have an account?
-                <a href="{{ route('register') }}" class="font-medium text-zinc-900 underline underline-offset-4 hover:text-zinc-700 dark:text-zinc-100 dark:hover:text-zinc-300">
-                    Sign up
-                </a>
-            </p>
-        @endif
+        <p class="mt-6 text-center text-sm opacity-70">Need access? Ask HR to create your employee login.</p>
     </div>
 </x-layouts.guest>

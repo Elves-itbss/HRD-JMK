@@ -2,7 +2,7 @@
 <div class="grid gap-5 md:grid-cols-3">
 <section class="panel md:col-span-2">
 <h2 class="text-xl font-semibold">{{ $me->name }}</h2>
-<p class="mt-1 opacity-70">{{ $me->position }} · {{ $me->department }} · Shift {{ $me->shift_start }} – {{ $me->shift_end }} {{ $today->timezoneName }}</p>
+<p class="mt-1 opacity-70">{{ $me->position }} · {{ $me->division?->name }} · Shift {{ $me->shift_start }} – {{ $me->shift_end }} {{ $today->timezoneName }}</p>
 <div class="my-6 flex flex-wrap gap-5 text-lg font-semibold"><span>{{ $entry?->status??'Not clocked in' }}</span><span>In {{ $entry?->arrival??'—' }}</span><span>Out {{ $entry?->departure??'—' }}</span></div>
 @if(!$entry || ($entry->arrival && !$entry->departure))
 <form method="post" action="/clock" class="flex flex-wrap items-center gap-3">@csrf

@@ -6,6 +6,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -34,5 +35,20 @@ class User extends Authenticatable
     public function staff(): HasOne
     {
         return $this->hasOne(Employee::class, 'account_id');
+    }
+
+    public function managedDivisions(): Builder
+    {
+        $staff = $this->staff;
+
+        return Division::where('user_id', $staff?->user_id)->where('manager_id', $staff?->id);
+    }
+
+    public function managedEmployees(): Builder
+    {
+        $staff = $this->staff;
+
+        return Employee::where('user_id', $staff?->user_id ?? $this->id)
+            ->when($staff, fn ($query) => $query->whereKeyNot($staff->id)->whereIn('division_id', $this->managedDivisions()->select('id')));
     }
 }

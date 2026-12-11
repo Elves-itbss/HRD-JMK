@@ -72,7 +72,7 @@ class PortalTest extends TestCase
         $this->actingAs($this->staff)->post('/requests', $data)->assertSessionHasNoErrors();
         $this->post('/requests', $data)->assertSessionHasErrors('starts');
         $this->assertSame(10, $this->staff->staff->balance(2026));
-        $id = StaffRequest::whereKind('Leave')->sole()->id;
+        $id = StaffRequest::whereKind('Leave')->where('employee_id', $this->staff->staff->id)->sole()->id;
         $this->post("/review/$id", ['status' => 'Approved'])->assertNotFound();
         $this->actingAs(User::factory()->create())->post("/review/$id", ['status' => 'Approved'])->assertNotFound();
         $this->actingAs($this->manager)->post("/review/$id", ['status' => 'Approved'])->assertSessionHasNoErrors();

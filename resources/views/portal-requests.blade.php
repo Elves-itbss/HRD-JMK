@@ -15,9 +15,9 @@
 @endforeach</div>
 @endif
 @foreach(['My requests'=>$own,'Team requests'=>$queue] as $heading=>$items)
-@continue(($heading==='My requests' && !$me)||($heading==='Team requests' && $me && !$team->count()))
+@continue(($heading==='My requests' && !$me)||($heading==='Team requests' && $me && $managed->isEmpty()))
 <section class="panel">
-<h2 class="mb-3 text-lg font-semibold">{{ $heading }}</h2>
+<h2 class="mb-3 text-lg font-semibold">{{ $heading }} @if($me && $heading==='Team requests') · {{ $managed->pluck('name')->join(', ') }} @endif</h2>
 @forelse($items as $item)
 <div class="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 py-4 dark:border-zinc-700">
 <div class="min-w-0 break-words"><b>{{ $heading==='Team requests'?$item->employee->name:$me->name }} · {{ $item->kind }}</b>

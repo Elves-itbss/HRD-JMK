@@ -1,8 +1,14 @@
 <form method="post" action="{{ $person ? '/employees/'.$person->id : '/employees' }}" class="mt-3 grid items-end gap-3 sm:grid-cols-3">
 @csrf
-@foreach(['name'=>'Full name','department'=>'Department','position'=>'Job title','salary'=>"Monthly salary ($currency)"] as $field=>$label)
+@foreach(['name'=>'Full name','position'=>'Job title','salary'=>"Monthly salary ($currency)"] as $field=>$label)
 <label>{{ $label }}<input required name="{{ $field }}" value="{{ (string)old('editing')===(string)$person?->id ? old($field,$person?->$field) : $person?->$field }}" @if($field==='salary') type="number" min="0" step=".01" @endif></label>
 @endforeach
+<label>Division<select required name="division_id">
+<option value="">Select division</option>
+@foreach($divisions as $division)
+<option value="{{ $division->id }}" @selected($person?->division_id==$division->id)>{{ $division->name }}</option>
+@endforeach
+</select></label>
 <input type="hidden" name="editing" value="{{ $person?->id }}">
 <label>Employment<select name="active"><option value="1">Active</option><option value="0" @selected($person && !$person->active)>Inactive</option></select></label>
 <label>Reports to<select name="manager_id"><option value="">HR administrator</option>

@@ -43,8 +43,13 @@
 </div></section>
 @endif
 @if($page==='Employees')
+@include('divisions')
 <section class="panel mb-6" id="add"><h2 class="mb-4 font-semibold">New employee</h2>
+@if($divisions->isEmpty())
+<a class="underline" href="#divisions">Create a division first</a>
+@else
 @include('employee-form',['person'=>null])
+@endif
 </section>
 @elseif($page==='Payroll')
 <p class="mb-5 text-sm">Net pay for {{ $month }} · <b>{{ $currency }} {{ number_format($total/100, 2, ',', '.') }}</b> across saved records. Base pay is fixed on first save. Enter all deductions manually.</p>
@@ -52,36 +57,32 @@
 <section class="panel">
 <div class="flex flex-wrap items-center justify-between gap-3 pb-4">
 <h2 class="font-semibold">{{ $page==='Overview'?'Team snapshot':'Employee records' }}</h2>
-<input type="search" placeholder="Search name or department" aria-label="Search employees" oninput="document.querySelectorAll('[data-person]').forEach(row=>row.hidden=!row.dataset.person.toLowerCase().includes(this.value.toLowerCase()))">
+<div class="flex flex-wrap gap-2">
+<select id="division-filter" aria-label="Filter employees by division">
+<option value="">All divisions</option>
+@foreach($divisions as $division)
+<option value="{{ $division->id }}">{{ $division->name }} ({{ $division->employees_count }})</option>
+@endforeach
+</select>
+<input id="employee-search" type="search" placeholder="Search name or division" aria-label="Search employees">
+</div>
 </div>
 @forelse($employees as $person)
 @php($entry=$person->attendances->first())
 @php($slip=$person->payslips->first())
-<div data-person="{{ $person->name }} {{ $person->department }}" class="border-t border-zinc-200 py-4 dark:border-zinc-800">
+<div data-division="{{ $person->division_id }}" data-person="{{ $person->name }} {{ $person->division?->name }}" class="border-t border-zinc-200 py-4 dark:border-zinc-800">
 <div class="flex flex-wrap items-center justify-between gap-3">
 <div class="flex items-center gap-3">
 <span class="grid size-10 place-items-center rounded-full bg-teal-100 font-bold text-teal-800">{{ mb_strtoupper(mb_substr($person->name,0,1)) }}</span>
 <div><b class="text-sm">{{ $person->name }}</b> @unless($person->active)<small>Inactive</small>@endunless
-<p class="text-xs opacity-70">#{{ $person->id }} · {{ $person->position }} · {{ $person->department }}</p></div>
+<p class="text-xs opacity-70">#{{ $person->id }} · {{ $person->position }} · {{ $person->division?->name }}</p></div>
 </div>
 @if($page==='Overview')
 <span class="text-sm">{{ $entry?->status ?? 'Unmarked' }}</span>
 @elseif($page==='Employees')
 <span class="text-sm">{{ $currency }} {{ number_format($person->salary, 2, ',', '.') }} / month</span>
 @elseif($page==='Attendance')
-<form method="post" action="/attendance/{{ $person->id }}" class="flex flex-wrap items-end gap-3">
-@csrf
-<input type="hidden" name="day" value="{{ $date }}">
-<label>Status<select required name="status" onchange="this.form.querySelectorAll('[type=time]').forEach(el=>el.disabled=['Absent','Leave'].includes(this.value))">
-<option value="">Unmarked</option>
-@foreach(['Present','Late','Absent','Leave'] as $status)
-<option @selected($entry?->status===$status)>{{ $status }}</option>
-@endforeach
-</select></label>
-@foreach(['arrival'=>'In','departure'=>'Out'] as $key=>$label)
-<label>{{ $label }}<input type="time" name="{{ $key }}" value="{{ substr($entry?->$key ?? '',0,5) }}" @disabled(in_array($entry?->status,['Absent','Leave']))></label>
-@endforeach
-<button class="action">Save</button></form>
+@include('attendance-form')
 @if($entry)<small>{{ $entry->overtime }} min overtime {{ $entry->location ? ' · GPS '.$entry->location : '' }}</small>@endif
 @else
 <form method="post" action="/payroll/{{ $person->id }}" class="flex flex-wrap items-end gap-3">
@@ -97,17 +98,41 @@
 @if($page==='Employees')
 <details class="mt-2"><summary class="cursor-pointer text-sm text-teal-600 dark:text-teal-400">Edit employee</summary>
 @include('employee-form')
-@if($person->account_id)
-<p class="my-3 text-sm">Portal account · {{ $person->account_id }} · {{ $person->contact['phone']??'' }} {{ $person->contact['address']??'' }}</p>
-@else
-<form method="post" action="/accounts/{{ $person->id }}" class="mt-5 flex flex-wrap items-end gap-3">@csrf
-<label>Staff email<input type="email" name="email" required></label><label>Initial password<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><button class="action">Create staff login</button></form>
-@endif
 </details>
+@if($person->account_id)
+<p class="my-3 text-sm">Employee login · {{ $person->account->email }} · {{ $person->contact['phone']??'' }} {{ $person->contact['address']??'' }}</p>
+@elseif($person->active)
+<details class="mt-3" @if(old('login_for')==$person->id) open @endif>
+<summary class="cursor-pointer text-sm font-semibold text-teal-700 dark:text-teal-400">Create employee login</summary>
+<p class="mt-2 text-sm">Staff can access their own records. Assign managers under Divisions to enable team attendance and approvals.</p>
+<form method="post" action="/accounts/{{ $person->id }}" class="mt-5 flex flex-wrap items-end gap-3">@csrf
+<input type="hidden" name="login_for" value="{{ $person->id }}">
+<label>Employee email<input type="email" name="email" value="{{ old('login_for')==$person->id ? old('email') : '' }}" required></label><label>Initial password<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><button class="action">Create login</button></form>
+</details>
+@else
+<p class="mt-2 text-sm">Reactivate this employee to create a login.</p>
+@endif
 @endif
 </div>
 @empty
 <p class="py-8 text-center text-sm">Your directory is empty. <a href="/Employees#add" class="underline">Add your first employee</a> to start tracking attendance and pay.</p>
 @endforelse
 </section>
+<p id="no-matches" hidden class="py-4 text-center text-sm">No employees match these filters.</p>
+<script>
+const divisionFilter = document.getElementById('division-filter');
+const employeeSearch = document.getElementById('employee-search');
+function filterEmployees() {
+    const query = employeeSearch.value.trim().toLowerCase();
+    const rows = [...document.querySelectorAll('[data-person]')];
+    for (const row of rows) {
+        row.hidden = (divisionFilter.value && row.dataset.division !== divisionFilter.value)
+            || !row.dataset.person.toLowerCase().includes(query);
+    }
+    document.getElementById('no-matches').hidden = !rows.length || rows.some(row => !row.hidden);
+}
+divisionFilter.addEventListener('change', filterEmployees);
+employeeSearch.addEventListener('input', filterEmployees);
+filterEmployees();
+</script>
 </x-layouts.app>

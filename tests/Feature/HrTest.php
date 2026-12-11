@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Division;
 use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,7 +16,7 @@ class HrTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
         $this->get('/')->assertOk()->assertSee('directory is empty');
-        $data = ['name' => 'Sam Lee', 'position' => 'Engineer', 'department' => 'Product', 'salary' => '20000.25', 'active' => 1];
+        $data = ['name' => 'Sam Lee', 'position' => 'Engineer', 'division_id' => Division::create(['user_id' => auth()->id(), 'name' => 'Product'])->id, 'salary' => '20000.25', 'active' => 1];
         $this->post('/employees', $data)->assertRedirect('/Employees');
         $id = Employee::sole()->id;
         $day = now(config('hr.timezone'))->toDateString();

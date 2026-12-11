@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Bulletin;
+use App\Models\Division;
 use App\Models\Employee;
 use App\Models\StaffRequest;
 use App\Models\User;
@@ -22,6 +23,7 @@ class DatabaseSeeder extends Seeder
 
         DB::transaction(function () {
             $user = User::firstOrCreate(['email' => 'test@example.com'], ['name' => 'Test User', 'password' => 'password']);
+            $newDemo = ! Employee::where('user_id', $user->id)->whereNotNull('demo_key')->exists();
             $today = now(config('hr.timezone'))->toImmutable()->startOfDay();
 
             $team = [
@@ -40,9 +42,10 @@ class DatabaseSeeder extends Seeder
             ];
 
             foreach ($team as $index => [$name,$department,$position,$salary]) {
+                $division = Division::firstOrCreate(['user_id' => $user->id, 'name' => $department]);
                 $person = Employee::firstOrCreate(
                     ['user_id' => $user->id, 'demo_key' => $name],
-                    compact('name', 'department', 'position', 'salary') + ['active' => $index !== 11]
+                    compact('name', 'position', 'salary') + ['division_id' => $division->id, 'active' => $index !== 11]
                 );
 
                 if ($index === 0 || $index === 10) {
@@ -102,6 +105,10 @@ class DatabaseSeeder extends Seeder
                     ]);
                 }
             }
+            if ($newDemo) {
+                $this->call(DivisionManagerSeeder::class);
+            }
+            $this->call(ApprovalDemoSeeder::class);
         });
     }
 }

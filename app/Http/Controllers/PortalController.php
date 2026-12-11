@@ -20,15 +20,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PortalController extends Controller
 {
-    private function team(User $user): Builder
-    {
-        return Employee::where('user_id', $user->staff?->user_id ?? $user->id)
-            ->when($user->staff, fn ($q, $staff) => $q->where('manager_id', $staff->id));
-    }
-
     private function queue(User $user): Builder
     {
-        return StaffRequest::whereIn('employee_id', $this->team($user)->select('id'));
+        return StaffRequest::whereIn('employee_id', $user->managedEmployees()->select('id'));
     }
 
     public function index(Request $request, ?string $tab = null): View
@@ -37,7 +31,15 @@ class PortalController extends Controller
         $me = $user->staff;
         $tab ??= $me ? 'work' : 'requests';
         abort_if(($me && $tab === 'reports') || (! $me && in_array($tab, ['work', 'profile'])), 403);
-        $team = $this->team($user)->orderBy('name')->get();
+        $managed = $user->managedDivisions()->orderBy('name')->get();
+        $team = $user->managedEmployees()->orderBy('name');
+        $date = now(config('hr.timezone'))->toDateString();
+        if ($tab === 'attendance') {
+            abort_unless($me && $managed->isNotEmpty(), 403);
+            $date = $request->validate(['date' => 'nullable|date_format:Y-m-d|before_or_equal:'.$date])['date'] ?? $date;
+            $team->with(['division', 'attendances' => fn ($q) => $q->where('day', $date)]);
+        }
+        $team = $team->get();
         $today = now(config('hr.timezone'))->toImmutable();
         $queue = $this->queue($user)->with('employee')->latest('id')->get();
         $own = $me ? StaffRequest::where('employee_id', $me->id)->latest('id')->get() : collect();
@@ -60,14 +62,14 @@ class PortalController extends Controller
             $summary = ['Closing headcount' => $closing, 'Exits' => $exits, 'Turnover' => $average ? round(100 * $exits / $average, 1).'%' : '—', 'Overtime (min)' => $rows->sum('overtime')] + $rows->countBy('status')->all();
         }
 
-        return view('portal', compact('tab', 'user', 'me', 'team', 'today', 'queue', 'own', 'posts', 'key', 'summary') + ['month' => $month ?? null]);
+        return view('portal', compact('managed', 'date', 'tab', 'user', 'me', 'team', 'today', 'queue', 'own', 'posts', 'key', 'summary') + ['month' => $month ?? null]);
     }
 
     public function account(Request $request, int $id): RedirectResponse
     {
         $data = $request->validate(['email' => 'required|email|max:255|unique:users', 'password' => 'required|string|min:12']);
         DB::transaction(function () use ($request, $id, $data) {
-            $person = $this->team($request->user())->whereNull('account_id')->lockForUpdate()->findOrFail($id);
+            $person = $request->user()->managedEmployees()->where('active', true)->whereNull('account_id')->lockForUpdate()->findOrFail($id);
             $person->account_id = User::create($data + ['name' => $person->name])->id;
             $person->save();
         });
@@ -168,7 +170,7 @@ class PortalController extends Controller
         if (! $me && $personal && empty($data['employee_id'])) {
             throw ValidationException::withMessages(['employee_id' => 'Select a recipient.']);
         }
-        $data['employee_id'] = $me?->id ?? ($personal ? $this->team($user)->findOrFail($data['employee_id'] ?? 0)->id : null);
+        $data['employee_id'] = $me?->id ?? ($personal ? $user->managedEmployees()->findOrFail($data['employee_id'] ?? 0)->id : null);
         Bulletin::create($data + ['user_id' => $me?->user_id ?? $user->id]);
 
         return back()->with('status', 'Entry added.');
@@ -241,7 +243,7 @@ class PortalController extends Controller
     public function export(Request $request, string $month): StreamedResponse
     {
         abort_unless(preg_match('/^\d{4}-(0[1-9]|1[012])$/D', $month), 404);
-        $people = $this->team($request->user())->with(['payslips' => fn ($q) => $q->where('period', $month)])->get();
+        $people = $request->user()->managedEmployees()->with(['payslips' => fn ($q) => $q->where('period', $month)])->get();
 
         return response()->streamDownload(function () use ($people) {
             $file = fopen('php://output', 'w');
