@@ -6,10 +6,10 @@ use Illuminate\Database\Eloquent\Model;
 
 class Payslip extends Model
 {
-    protected $fillable = ['period', 'base', 'bonus', 'deduction'];
+    protected $fillable = ['period', 'base', 'bonus', 'deduction', 'tax'];
 
     public function netCents(): int
     {
-        return (int) round($this->base * 100) + (int) round($this->bonus * 100) - (int) round($this->deduction * 100);
+        return -(int) round($this->tax * 100) + (int) round($this->base * 100) + (int) round($this->bonus * 100) - (int) round($this->deduction * 100);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -38,6 +39,18 @@ class HrController extends Controller
     {
         $person = $id === null ? new Employee : $this->owned($request, $id);
         $data = $request->validate(['name' => 'required|string|max:120', 'position' => 'required|string|max:100', 'department' => 'required|string|max:100', 'salary' => self::MONEY, 'active' => 'required|boolean']);
+        $data += $request->validate([
+            'manager_id' => ['nullable', 'integer', Rule::exists('employees', 'id')->where('user_id', $request->user()->id)],
+            'contract' => 'nullable|string|max:150', 'expires' => 'nullable|date', 'joined' => 'nullable|date', 'exited' => 'nullable|date|after_or_equal:joined',
+            'allowance' => 'sometimes|required|integer|min:0|max:366', 'shift_start' => 'sometimes|required|date_format:H:i', 'shift_end' => 'required_with:shift_start|date_format:H:i|after:shift_start',
+        ]);
+        $manager = $data['manager_id'] ?? null;
+        while ($manager) {
+            if ((int) $manager === $id) {
+                throw ValidationException::withMessages(['manager_id' => 'Reporting lines cannot form a cycle.']);
+            }
+            $manager = $this->owned($request, $manager)->manager_id;
+        }
         $person->user_id = $request->user()->id;
         $person->fill($data)->save();
 
@@ -51,6 +64,7 @@ class HrController extends Controller
         if (in_array($data['status'], ['Absent', 'Leave'])) {
             $data['arrival'] = $data['departure'] = null;
         }
+        $data['overtime'] = $person->extraMinutes($data['departure'] ?? null);
         $person->attendances()->updateOrCreate(['day' => $data['day']], $data);
 
         return back()->with('status', 'Attendance saved.');
@@ -59,7 +73,7 @@ class HrController extends Controller
     public function payroll(Request $request, int $id): RedirectResponse
     {
         $person = $this->owned($request, $id);
-        $data = $request->validate(['period' => 'required|date_format:Y-m', 'bonus' => self::MONEY, 'deduction' => self::MONEY]);
+        $data = $request->validate(['period' => 'required|date_format:Y-m', 'bonus' => self::MONEY, 'tax' => 'sometimes|'.self::MONEY, 'deduction' => self::MONEY]);
         $slip = $person->payslips()->firstOrNew(['period' => $data['period']]);
         $slip->base ??= $person->salary;
         $slip->fill($data);

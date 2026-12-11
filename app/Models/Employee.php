@@ -7,7 +7,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Employee extends Model
 {
-    protected $fillable = ['name', 'department', 'position', 'salary', 'active'];
+    protected $fillable = ['name', 'department', 'position', 'salary', 'active', 'manager_id', 'contract', 'expires', 'joined', 'exited', 'shift_start', 'shift_end', 'allowance'];
+
+    protected $casts = ['contact' => 'encrypted:array'];
 
     public function attendances(): HasMany
     {
@@ -17,5 +19,15 @@ class Employee extends Model
     public function payslips(): HasMany
     {
         return $this->hasMany(Payslip::class);
+    }
+
+    public function balance(int $year): int
+    {
+        return $this->allowance - StaffRequest::where('employee_id', $this->id)->where('kind', 'Leave')->whereYear('starts', $year)->whereIn('status', ['Pending', 'Approved'])->sum('days');
+    }
+
+    public function extraMinutes(?string $out): int
+    {
+        return $out ? max(0, (int) ((strtotime($out) - strtotime($this->shift_end)) / 60)) : 0;
     }
 }

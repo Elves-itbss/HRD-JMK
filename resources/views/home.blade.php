@@ -1,7 +1,7 @@
 <x-layouts.app title="{{ $page }} · JMK HR">
 @php($currency = config('hr.currency'))
 <nav class="flex gap-5 overflow-auto border-b border-zinc-200 dark:border-zinc-800 text-sm font-semibold">
-@foreach(['Overview'=>'/', 'Employees'=>'/Employees','Attendance'=>'/Attendance','Payroll'=>'/Payroll'] as $label=>$url)
+@foreach(['Overview'=>'/', 'Employees'=>'/Employees','Attendance'=>'/Attendance','Payroll'=>'/Payroll','Approvals'=>'/portal','Company'=>'/portal/company','Reports'=>'/portal/reports','Security'=>'/portal/security'] as $label=>$url)
 <a href="{{ $url }}" class="pb-3 {{ $page === $label ? 'border-b-2 border-teal-600 text-teal-600 dark:text-teal-400' : 'opacity-70 hover:opacity-100' }}">{{ $label }}</a>
 @endforeach
 </nav>
@@ -82,12 +82,13 @@
 <label>{{ $label }}<input type="time" name="{{ $key }}" value="{{ substr($entry?->$key ?? '',0,5) }}" @disabled(in_array($entry?->status,['Absent','Leave']))></label>
 @endforeach
 <button class="action">Save</button></form>
+@if($entry)<small>{{ $entry->overtime }} min overtime {{ $entry->location ? ' · GPS '.$entry->location : '' }}</small>@endif
 @else
 <form method="post" action="/payroll/{{ $person->id }}" class="flex flex-wrap items-end gap-3">
 @csrf
 <input type="hidden" name="period" value="{{ $month }}">
 <div class="text-sm">Base {{ number_format($slip?->base ?? $person->salary, 2, ',', '.') }}<br><b>{{ $slip ? 'Net '.number_format($slip->netCents()/100, 2, ',', '.') : 'Unsaved' }}</b></div>
-@foreach(['bonus','deduction'] as $key)
+@foreach(['bonus','tax','deduction'] as $key)
 <label>{{ ucfirst($key) }}<input class="w-28" type="number" required min="0" step=".01" name="{{ $key }}" value="{{ $slip?->$key ?? 0 }}"></label>
 @endforeach
 <button class="action">Save</button></form>
@@ -96,6 +97,12 @@
 @if($page==='Employees')
 <details class="mt-2"><summary class="cursor-pointer text-sm text-teal-600 dark:text-teal-400">Edit employee</summary>
 @include('employee-form')
+@if($person->account_id)
+<p class="my-3 text-sm">Portal account · {{ $person->account_id }} · {{ $person->contact['phone']??'' }} {{ $person->contact['address']??'' }}</p>
+@else
+<form method="post" action="/accounts/{{ $person->id }}" class="mt-5 flex flex-wrap items-end gap-3">@csrf
+<label>Staff email<input type="email" name="email" required></label><label>Initial password<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><button class="action">Create staff login</button></form>
+@endif
 </details>
 @endif
 </div>
