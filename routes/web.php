@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\HrController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Middleware\Workspace;
@@ -13,11 +14,13 @@ Route::middleware('auth')->group(function () {
     Route::post('challenge', [SecurityController::class, 'verify'])->middleware('throttle:5,1');
     Route::middleware(Workspace::class.':admin')->group(function () {
         Route::get('/', [HrController::class, 'index'])->name('home');
-        Route::get('/{page}', [HrController::class, 'index'])->whereIn('page', ['Employees', 'Attendance', 'Payroll']);
+        Route::get('/{page}', [HrController::class, 'index'])->whereIn('page', ['Employees', 'Attendance']);
         Route::post('divisions/{id?}', [HrController::class, 'division'])->whereNumber('id');
         Route::delete('divisions/{id}', [HrController::class, 'removeDivision'])->whereNumber('id');
         Route::post('/employees/{id?}', [HrController::class, 'employee'])->whereNumber('id');
-        Route::post('/payroll/{id}', [HrController::class, 'payroll'])->whereNumber('id');
+        Route::post('/office-settings', [HrController::class, 'officeSettings']);
+        Route::get('/import/{type}/template/{format}', [ImportController::class, 'template'])->whereIn('type', ['employees', 'attendance'])->whereIn('format', ['csv', 'xlsx']);
+        Route::post('/import/{type}', [ImportController::class, 'upload'])->whereIn('type', ['employees', 'attendance']);
         Route::post('accounts/{id}', [PortalController::class, 'account']);
         Route::get('export/{month}', [PortalController::class, 'export']);
     });
@@ -31,6 +34,10 @@ Route::middleware('auth')->group(function () {
         Route::get('calendar', [PortalController::class, 'calendar']);
     });
     Route::middleware(Workspace::class)->group(function () {
+        Route::get('/Payroll', [HrController::class, 'index'])->defaults('page', 'Payroll');
+        Route::post('/payroll-settings', [HrController::class, 'paySettings']);
+        Route::post('/salary/{id}', [HrController::class, 'salary']);
+        Route::post('/payroll/{id}', [HrController::class, 'payroll'])->whereNumber('id');
         Route::post('/attendance/{id}', [HrController::class, 'attendance'])->whereNumber('id');
         Route::get('portal/{tab?}', [PortalController::class, 'index'])->whereIn('tab', ['attendance', 'company', 'reports', 'security', 'requests', 'profile', 'work']);
         Route::post('security/enable', [SecurityController::class, 'verify'])->middleware('throttle:5,1');

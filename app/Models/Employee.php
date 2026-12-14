@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Employee extends Model
 {
-    protected $fillable = ['name', 'division_id', 'position', 'salary', 'active', 'manager_id', 'contract', 'expires', 'joined', 'exited', 'shift_start', 'shift_end', 'allowance'];
+    protected $fillable = ['name', 'division_id', 'position', 'salary', 'active', 'manager_id', 'contract', 'expires', 'joined', 'exited', 'shift_start', 'shift_end', 'allowance', 'employee_code', 'contract_review'];
 
     protected $casts = ['contact' => 'encrypted:array'];
 
@@ -37,8 +37,8 @@ class Employee extends Model
         return $this->allowance - StaffRequest::where('employee_id', $this->id)->where('kind', 'Leave')->whereYear('starts', $year)->whereIn('status', ['Pending', 'Approved'])->sum('days');
     }
 
-    public function extraMinutes(?string $out): int
+    public function extraMinutes(?string $out, ?string $arrival = null): int
     {
-        return $out ? max(0, (int) ((strtotime($out) - strtotime($this->shift_end)) / 60)) : 0;
+        return $out ? max(0, (int) ((strtotime($out) - max(strtotime($this->shift_end), strtotime($arrival ?? $this->shift_end))) / 60)) : 0;
     }
 }

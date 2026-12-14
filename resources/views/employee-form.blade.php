@@ -15,8 +15,12 @@
 @foreach($employees as $boss)
 @if($boss->id!==$person?->id)<option value="{{ $boss->id }}" @selected($person?->manager_id==$boss->id)>{{ $boss->name }}</option>@endif
 @endforeach</select></label>
-<label>Contract<input name="contract" value="{{ $person?->contract }}"></label>
-@foreach(['joined'=>'Start date','exited'=>'Exit date','expires'=>'Contract or document expiry'] as $key=>$title)
+<label>Employee / machine code<input name="employee_code" maxlength="64" value="{{ $person?->employee_code }}"></label>
+<label>Employment type<select name="contract">
+@foreach(array_unique(array_filter(['Permanent','Intern','Contract',$person?->contract])) as $type)
+<option @selected($person?->contract===$type)>{{ $type }}</option>
+@endforeach</select></label>
+@foreach(['joined'=>'Start date','contract_review'=>'Contract review / renewal date','exited'=>'Exit date','expires'=>'Contract or document expiry'] as $key=>$title)
 <label>{{ $title }}<input type="date" name="{{ $key }}" value="{{ $person?->$key }}"></label>
 @endforeach
 <label>Annual leave days<input name="allowance" type="number" min="0" max="366" value="{{ $person?->allowance??12 }}" required></label>

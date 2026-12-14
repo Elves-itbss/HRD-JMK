@@ -9,3 +9,7 @@
 @forelse($team->filter(fn($p)=>$p->active && $p->expires && $p->expires<=$today->addDays(30)->toDateString())->sortBy('expires') as $person)
 <p>{{ $person->name }} · {{ $person->contract }} · {{ $person->expires }}</p>
 @empty No upcoming expiries. @endforelse</section>
+<section class="panel"><h2 class="mb-3 font-semibold">Contract reviews due within 30 days</h2>
+@forelse($team->filter(fn($p)=>$p->active && $p->contract_review && $p->contract_review<=$today->addDays(30)->toDateString())->sortBy('contract_review') as $person)
+<p>{{ $person->name }} · {{ $person->contract_review }}</p>
+@empty No upcoming reviews. @endforelse</section>

@@ -42,7 +42,7 @@ class DatabaseSeeder extends Seeder
             ];
 
             foreach ($team as $index => [$name,$department,$position,$salary]) {
-                $division = Division::firstOrCreate(['user_id' => $user->id, 'name' => $department]);
+                $division = Division::firstOrCreate(['user_id' => $user->id, 'name' => $department], ['finance_access' => $department === 'Finance']);
                 $person = Employee::firstOrCreate(
                     ['user_id' => $user->id, 'demo_key' => $name],
                     compact('name', 'position', 'salary') + ['division_id' => $division->id, 'active' => $index !== 11]

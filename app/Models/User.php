@@ -28,7 +28,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
-            'password' => 'hashed', 'otp_secret' => 'encrypted',
+            'password' => 'hashed', 'otp_secret' => 'encrypted', 'hr_settings' => 'array',
         ];
     }
 
@@ -50,5 +50,15 @@ class User extends Authenticatable
 
         return Employee::where('user_id', $staff?->user_id ?? $this->id)
             ->when($staff, fn ($query) => $query->whereKeyNot($staff->id)->whereIn('division_id', $this->managedDivisions()->select('id')));
+    }
+
+    public function canManagePayroll(): bool
+    {
+        return ! $this->staff || $this->managedDivisions()->where('finance_access', true)->exists();
+    }
+
+    public function workspaceOwner(): self
+    {
+        return $this->staff ? self::findOrFail($this->staff->user_id) : $this;
     }
 }

@@ -9,6 +9,7 @@
         "php": "^8.3",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
+        "openspout/openspout": "4.32.*",
         "pragmarx/google2fa": "^9.1"
     },
     "require-dev": {

@@ -22,7 +22,14 @@ class PortalController extends Controller
 {
     private function queue(User $user): Builder
     {
-        return StaffRequest::whereIn('employee_id', $user->managedEmployees()->select('id'));
+        return StaffRequest::where(function ($query) use ($user) {
+            $query->whereIn('employee_id', $user->managedEmployees()->select('id'));
+            if ($user->staff && $user->canManagePayroll()) {
+                $query->orWhere(function ($expenses) use ($user) {
+                    $expenses->where('kind', 'Expense')->whereIn('employee_id', Employee::where('user_id', $user->staff->user_id)->whereKeyNot($user->staff->id)->select('id'));
+                });
+            }
+        });
     }
 
     public function index(Request $request, ?string $tab = null): View
@@ -41,10 +48,11 @@ class PortalController extends Controller
         }
         $team = $team->get();
         $today = now(config('hr.timezone'))->toImmutable();
-        $queue = $this->queue($user)->with('employee')->latest('id')->get();
-        $own = $me ? StaffRequest::where('employee_id', $me->id)->latest('id')->get() : collect();
-        $posts = Bulletin::where('user_id', $me?->user_id ?? $user->id)
-            ->when($me, fn ($q) => $q->where(fn ($q) => $q->whereNull('employee_id')->orWhere('employee_id', $me->id)))->latest('id')->get();
+        $queue = $tab === 'requests' ? $this->queue($user)->with('employee')->latest('id')->get() : collect();
+        $pending = $tab === 'requests' ? $queue->where('status', 'Pending')->count() : $this->queue($user)->where('status', 'Pending')->count();
+        $own = $me && $tab === 'requests' ? StaffRequest::where('employee_id', $me->id)->latest('id')->get() : collect();
+        $posts = in_array($tab, ['work', 'company']) ? Bulletin::where('user_id', $me?->user_id ?? $user->id)
+            ->when($me, fn ($q) => $q->where(fn ($q) => $q->whereNull('employee_id')->orWhere('employee_id', $me->id)))->latest('id')->get() : collect();
         $key = null;
         if ($tab === 'security' && ! $user->otp_secret) {
             $key = decrypt($request->session()->remember('pending_key', fn () => encrypt((new Google2FA)->generateSecretKey(32))));
@@ -62,7 +70,7 @@ class PortalController extends Controller
             $summary = ['Closing headcount' => $closing, 'Exits' => $exits, 'Turnover' => $average ? round(100 * $exits / $average, 1).'%' : '—', 'Overtime (min)' => $rows->sum('overtime')] + $rows->countBy('status')->all();
         }
 
-        return view('portal', compact('managed', 'date', 'tab', 'user', 'me', 'team', 'today', 'queue', 'own', 'posts', 'key', 'summary') + ['month' => $month ?? null]);
+        return view('portal', compact('pending', 'managed', 'date', 'tab', 'user', 'me', 'team', 'today', 'queue', 'own', 'posts', 'key', 'summary') + ['month' => $month ?? null]);
     }
 
     public function account(Request $request, int $id): RedirectResponse
@@ -80,7 +88,7 @@ class PortalController extends Controller
     public function profile(Request $request): RedirectResponse
     {
         $person = $request->user()->staff;
-        $person->contact = $request->validate(['phone' => 'nullable|string|max:40', 'address' => 'nullable|string|max:300', 'emergency' => 'nullable|string|max:120']);
+        $person->contact = array_replace($person->contact ?? [], $request->validate(['preferred_name' => 'nullable|string|max:80', 'personal_email' => 'nullable|email|max:200', 'bio' => 'nullable|string|max:300', 'phone' => 'nullable|string|max:40', 'address' => 'nullable|string|max:300', 'emergency' => 'nullable|string|max:120']));
         $person->save();
 
         return back()->with('status', 'Contact details saved.');
@@ -94,12 +102,24 @@ class PortalController extends Controller
         $day = $now->toDateString();
         $time = $now->format('H:i');
         if ($data['action'] === 'in') {
+            $office = $request->user()->workspaceOwner()->hr_settings ?? [];
+            if ($office['geofence'] ?? false) {
+                $request->validate(['latitude' => 'required|numeric|between:-90,90', 'longitude' => 'required|numeric|between:-180,180', 'accuracy' => 'required|numeric|min:0|max:'.(int) $office['radius']]);
+                $lat = deg2rad($office['latitude']);
+                $other = deg2rad($data['latitude']);
+                $arc = sin(($other - $lat) / 2) ** 2 + cos($lat) * cos($other) * sin(deg2rad($data['longitude'] - $office['longitude']) / 2) ** 2;
+                $distance = 6371000 * 2 * asin(sqrt(min(1, $arc)));
+                if ($distance + $request->float('accuracy') > $office['radius']) {
+                    throw ValidationException::withMessages(['location' => 'Your reported location and accuracy must be inside the office radius.']);
+                }
+            }
             $entry = $person->attendances()->firstOrCreate(['day' => $day], ['arrival' => $time, 'status' => $time > $person->shift_start ? 'Late' : 'Present', 'location' => isset($data['latitude']) ? $data['latitude'].', '.$data['longitude'] : null]);
             if (! $entry->wasRecentlyCreated) {
                 throw ValidationException::withMessages(['action' => 'Today already has an attendance record.']);
             }
         } else {
-            $updated = $person->attendances()->where('day', $day)->whereNull('departure')->where('arrival', '<', $time)->update(['departure' => $time, 'overtime' => $person->extraMinutes($time)]);
+            $arrival = $person->attendances()->where('day', $day)->value('arrival');
+            $updated = $person->attendances()->where('day', $day)->whereNull('departure')->where('arrival', '<', $time)->update(['departure' => $time, 'overtime' => $person->extraMinutes($time, $arrival)]);
             if (! $updated) {
                 throw ValidationException::withMessages(['action' => 'Clock out at least one minute after clocking in.']);
             }
@@ -136,20 +156,29 @@ class PortalController extends Controller
         return back()->with('status', 'Request submitted for review.');
     }
 
-    public function review(Request $request, int $id): RedirectResponse
+    public function review(Request $request, int $id): RedirectResponse|JsonResponse
     {
         $status = $request->validate(['status' => 'required|in:Approved,Rejected'])['status'];
         DB::transaction(function () use ($request, $id, $status) {
             $item = $this->queue($request->user())->where('status', 'Pending')->lockForUpdate()->findOrFail($id);
             if ($status === 'Approved' && $item->kind === 'Leave') {
+                $days = [];
                 foreach (CarbonImmutable::parse($item->starts)->daysUntil($item->ends) as $day) {
-                    if ($day->isWeekend()) {
-                        continue;
+                    if ($day->isWeekday()) {
+                        $days[] = $day->toDateString();
                     }
-                    $record = $item->employee->attendances()->firstOrCreate(['day' => $day->toDateString()], ['status' => 'Leave']);
-                    if ($record->status !== 'Leave') {
-                        throw ValidationException::withMessages(['status' => 'An attendance record conflicts with this leave.']);
-                    }
+                }
+                $existing = $item->employee->attendances()->whereIn('day', $days)->lockForUpdate()->pluck('status', 'day');
+                if ($existing->contains(fn ($state) => $state !== 'Leave')) {
+                    throw ValidationException::withMessages(['status' => 'An attendance record conflicts with this leave.']);
+                }
+                $timestamp = now();
+                $missing = [];
+                foreach (array_diff($days, $existing->keys()->all()) as $day) {
+                    $missing[] = ['employee_id' => $item->employee_id, 'day' => $day, 'status' => 'Leave', 'created_at' => $timestamp, 'updated_at' => $timestamp];
+                }
+                foreach (array_chunk($missing, 100) as $batch) {
+                    Attendance::insert($batch);
                 }
             }
             $item->status = $status;
@@ -157,7 +186,7 @@ class PortalController extends Controller
             $item->save();
         });
 
-        return back()->with('status', 'Decision recorded.');
+        return $request->expectsJson() ? response()->json(['status' => $status]) : back()->with('status', 'Decision recorded.');
     }
 
     public function post(Request $request): RedirectResponse
@@ -220,7 +249,7 @@ class PortalController extends Controller
 
         return response()->streamDownload(function () use ($person, $slip) {
             echo 'JMK HR • Payslip '.$slip->period."\n".$person->name."\n".config('hr.currency')."\n";
-            foreach (['base', 'bonus', 'tax', 'deduction'] as $field) {
+            foreach (['base', 'bonus', 'overtime_pay', 'tax', 'deduction'] as $field) {
                 echo ucfirst($field).' '.number_format($slip->$field, 2, ',', '.')."\n";
             }
             echo 'Net '.number_format($slip->netCents() / 100, 2, ',', '.');
@@ -247,10 +276,10 @@ class PortalController extends Controller
 
         return response()->streamDownload(function () use ($people) {
             $file = fopen('php://output', 'w');
-            fputcsv($file, ['Employee ID', 'Month', 'Currency', 'Base', 'Bonus', 'Tax', 'Other deductions', 'Net'], ',', '"', '');
+            fputcsv($file, ['Employee ID', 'Month', 'Currency', 'Base', 'Bonus', 'Overtime', 'Tax', 'Other deductions', 'Net'], ',', '"', '');
             foreach ($people as $person) {
                 foreach ($person->payslips as $slip) {
-                    fputcsv($file, [$person->id, $slip->period, config('hr.currency'), $slip->base, $slip->bonus, $slip->tax, $slip->deduction, $slip->netCents() / 100], ',', '"', '');
+                    fputcsv($file, [$person->id, $slip->period, config('hr.currency'), $slip->base, $slip->bonus, $slip->overtime_pay, $slip->tax, $slip->deduction, $slip->netCents() / 100], ',', '"', '');
                 }
             }
             fclose($file);

@@ -24,6 +24,8 @@
                                 @endforeach
                             </select>
                         </label>
+                        <input type="hidden" name="finance_access" value="0">
+                        <label><input type="checkbox" name="finance_access" value="1" @checked($division->finance_access)> Finance payroll and company expenses</label>
                         <button class="action">Save division</button>
                     </form>
                     <span>{{ $division->employees_count }} assigned</span>

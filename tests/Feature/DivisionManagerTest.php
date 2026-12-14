@@ -29,11 +29,17 @@ class DivisionManagerTest extends TestCase
             $this->post("/attendance/$blocked->id", $data)->assertNotFound();
             foreach (['Leave', 'Expense'] as $kind) {
                 $item = StaffRequest::create(['employee_id' => $blocked->id, 'kind' => $kind, 'reason' => 'Private reason']);
-                $this->post("/review/$item->id", ['status' => 'Rejected'])->assertNotFound();
+                $response = $this->post("/review/$item->id", ['status' => 'Rejected']);
+                if ($kind === 'Expense' && $blocked->id !== $manager->staff->id) {
+                    $response->assertSessionHasNoErrors();
+                    $this->assertSame('Rejected', $item->fresh()->status);
+                } else {
+                    $response->assertNotFound();
+                }
             }
         }
         $this->get('/portal/requests')->assertOk()->assertSee('Client visit');
-        $this->get('/Payroll')->assertForbidden();
+        $this->get('/Payroll')->assertOk();
         $this->actingAs(User::whereEmail('employee@example.com')->sole())->get('/portal/attendance')->assertForbidden();
     }
 

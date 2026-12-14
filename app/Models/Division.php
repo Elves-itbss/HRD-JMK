@@ -9,7 +9,7 @@ class Division extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['user_id', 'name', 'manager_id'];
+    protected $fillable = ['user_id', 'name', 'manager_id', 'finance_access'];
 
     public function employees(): HasMany
     {

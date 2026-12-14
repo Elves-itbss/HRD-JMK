@@ -1,7 +1,7 @@
 <x-layouts.app title="{{ $page }} · JMK HR">
 @php($currency = config('hr.currency'))
 <nav class="flex gap-5 overflow-auto border-b border-zinc-200 dark:border-zinc-800 text-sm font-semibold">
-@foreach(['Overview'=>'/', 'Employees'=>'/Employees','Attendance'=>'/Attendance','Payroll'=>'/Payroll','Approvals'=>'/portal','Company'=>'/portal/company','Reports'=>'/portal/reports','Security'=>'/portal/security'] as $label=>$url)
+@foreach(auth()->user()->staff ? ['My day'=>'/portal','Requests'=>'/portal/requests','Payroll'=>'/Payroll'] : ['Overview'=>'/', 'Employees'=>'/Employees','Attendance'=>'/Attendance','Payroll'=>'/Payroll','Approvals'=>'/portal','Company'=>'/portal/company','Reports'=>'/portal/reports','Security'=>'/portal/security'] as $label=>$url)
 <a href="{{ $url }}" class="pb-3 {{ $page === $label ? 'border-b-2 border-teal-600 text-teal-600 dark:text-teal-400' : 'opacity-70 hover:opacity-100' }}">{{ $label }}</a>
 @endforeach
 </nav>
@@ -44,6 +44,7 @@
 @endif
 @if($page==='Employees')
 @include('divisions')
+@include('import-form',['type'=>'employees'])
 <section class="panel mb-6" id="add"><h2 class="mb-4 font-semibold">New employee</h2>
 @if($divisions->isEmpty())
 <a class="underline" href="#divisions">Create a division first</a>
@@ -51,8 +52,12 @@
 @include('employee-form',['person'=>null])
 @endif
 </section>
+@elseif($page==='Attendance')
+@include('office-settings')
+@include('import-form',['type'=>'attendance'])
 @elseif($page==='Payroll')
-<p class="mb-5 text-sm">Net pay for {{ $month }} · <b>{{ $currency }} {{ number_format($total/100, 2, ',', '.') }}</b> across saved records. Base pay is fixed on first save. Enter all deductions manually.</p>
+@include('pay-settings')
+<p class="mb-5 text-sm">Net pay for {{ $month }} · <b>{{ $currency }} {{ number_format($total/100, 2, ',', '.') }}</b> across saved records. Base pay is fixed on first save. Overtime is fixed on first save.</p>
 @endif
 <section class="panel">
 <div class="flex flex-wrap items-center justify-between gap-3 pb-4">
@@ -85,14 +90,17 @@
 @include('attendance-form')
 @if($entry)<small>{{ $entry->overtime }} min overtime {{ $entry->location ? ' · GPS '.$entry->location : '' }}</small>@endif
 @else
+@if(auth()->user()->staff?->id !== $person->id)
+<details><summary class="cursor-pointer text-sm">Set base salary</summary><form method="post" class="mt-2 flex gap-2" action="/salary/{{ $person->id }}">@csrf<input aria-label="Monthly salary" type="number" step=".01" min="0" name="salary" value="{{ $person->salary }}" required><button class="action">Save salary</button></form></details>
 <form method="post" action="/payroll/{{ $person->id }}" class="flex flex-wrap items-end gap-3">
 @csrf
 <input type="hidden" name="period" value="{{ $month }}">
-<div class="text-sm">Base {{ number_format($slip?->base ?? $person->salary, 2, ',', '.') }}<br><b>{{ $slip ? 'Net '.number_format($slip->netCents()/100, 2, ',', '.') : 'Unsaved' }}</b></div>
+<div class="text-sm">Base {{ number_format($slip?->base ?? $person->salary, 2, ',', '.') }}<br>Overtime {{ number_format($slip?->overtime_pay ?? round(($overtime[$person->id]??0)*($settings['overtime_rate']??0)/60,2),2,',','.') }}<br><b>{{ $slip ? 'Net '.number_format($slip->netCents()/100, 2, ',', '.') : 'Unsaved' }}</b></div>
 @foreach(['bonus','tax','deduction'] as $key)
-<label>{{ ucfirst($key) }}<input class="w-28" type="number" required min="0" step=".01" name="{{ $key }}" value="{{ $slip?->$key ?? 0 }}"></label>
+<label>{{ ucfirst($key) }}<input class="w-28" type="number" required min="0" step=".01" name="{{ $key }}" value="{{ $slip?->$key ?? ($settings[$key]??0) }}"></label>
 @endforeach
 <button class="action">Save</button></form>
+@else <p>HR manages your salary.</p> @endif
 @endif
 </div>
 @if($page==='Employees')
